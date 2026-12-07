@@ -673,7 +673,7 @@ function bindSec(s){
   $app.querySelectorAll("[data-ph]").forEach(inp=>inp.onchange=async()=>{
     const f=inp.files&&inp.files[0]; if(!f) return;
     const pid=inp.dataset.ph; const d=(I.items[pid] ||= {fotos:[],comentario:""});
-    try{ const foto=await comprimir(f); d.fotos=[...(d.fotos||[]),foto].slice(0,MAX_FOTOS); marcarInicio(); guardar(); refrescarItem(s,pid); }
+    try{ const foto=await comprimir(f,true); d.fotos=[...(d.fotos||[]),foto].slice(0,MAX_FOTOS); marcarInicio(); guardar(); refrescarItem(s,pid); }
     catch(e){ toast("No se pudo leer la foto. Intenta de nuevo."); }
   });
   $app.querySelectorAll("[data-del]").forEach(b=>b.onclick=()=>{
@@ -1069,8 +1069,8 @@ async function construirPaginas(rec, cd, hp, g){
   const hpImg=hp?await cargarImg(hp.data):null, cdImg=cd.data?await cargarImg(cd.data):null;
   const items=[];
   const sueltos=[];
-  for(const it of g.items){ const imgs=(await Promise.all(it.fotos.map(f=>cargarImg(it.tipo==="hallazgo"?(f.hq||f.src):f.src)))).filter(Boolean);
-    if(it.tipo==="hallazgo") sueltos.push(paginaHallazgo(imgs,it.titulo)); else items.push({...it, imgs}); }
+  for(const it of g.items){ const imgs=(await Promise.all(it.fotos.map(f=>cargarImg(f.hq||f.src)))).filter(Boolean);
+    sueltos.push(paginaHallazgo(imgs,it.titulo)); }
   const base={rec, cd, hpImg, cdImg, prov:g.nombre, pag:1, tot:1, alto:0};
   const medir=its=>Math.max(1100, Math.ceil(dibujarSolicitud(document.createElement("canvas").getContext("2d"), {...base, items:its}, true)));
   const grupos=[]; let cur=[];

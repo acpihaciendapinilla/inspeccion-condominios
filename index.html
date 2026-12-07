@@ -348,7 +348,6 @@ const ESTADOS = {
 const NECESITA_EVIDENCIA = e => e==="malo" || e==="urgente";
 const MAX_FOTOS = 3;           // por punto
 const MAX_FOTOS_H = 4;         // por hallazgo
-const MSG_PROV = "Hola, ¿me podrías ayudar con esto? ";   // mensaje inicial para el proveedor
 
 /* ===================== Almacenamiento (en el celular) ===================== */
 const DB = (() => {
@@ -692,15 +691,13 @@ function asignarHTML(key, o){
     return `<div class="asig"><strong>Asignar a proveedor</strong>
       <label class="f" for="pv-n" style="font-size:15px">Proveedor
         <select id="pv-n" data-pn><option value="">Elige un proveedor</option>${lista.map(p=>`<option value="${esc(p.nombre)}" ${b.nombre===p.nombre?"selected":""}>${esc(p.nombre)}${p.tipo?" · "+esc(p.tipo):""}</option>`).join("")}</select></label>
-      <label class="f" for="pv-m" style="font-size:15px">Mensaje para el proveedor
-        <textarea id="pv-m" data-pm maxlength="500" placeholder="Qué necesitas que haga">${esc(b.mensaje)}</textarea></label>
       ${b.error?`<span class="req">${esc(b.error)}</span>`:""}
       <div class="row2"><button class="btn sec" type="button" data-pc>Cancelar</button><button class="btn" type="button" data-ps>Guardar</button></div></div>`;
   }
   if(o.prov){
     return `<div class="asig ok"><div class="asig-top"><span class="pill prog">Asignado a ${esc(o.prov.nombre)}</span>
       <span><button class="link" type="button" data-pe="${key}">Editar</button> <button class="link" type="button" data-pq="${key}" style="color:var(--urg);margin-left:10px">Quitar</button></span></div>
-      <p class="asig-msg">${esc(o.prov.mensaje)}</p></div>`;
+      ${(o.prov.mensaje||"").trim()?`<p class="asig-msg">${esc(o.prov.mensaje)}</p>`:""}</div>`;
   }
   return `<button class="btn sec asig-btn" type="button" data-pa="${key}">Asignar a proveedor</button>`;
 }
@@ -709,19 +706,17 @@ function bindAsignar(root, ownerDe, refrescar){
   root.querySelectorAll("[data-pa],[data-pe]").forEach(b=>b.onclick=()=>{
     const key=b.dataset.pa||b.dataset.pe; const o=ownerDe(key); if(!o) return;
     const antes=UI.prov&&UI.prov.key;
-    UI.prov={key, nombre:o.prov?o.prov.nombre:"", mensaje:o.prov?o.prov.mensaje:MSG_PROV, error:""};
+    UI.prov={key, nombre:o.prov?o.prov.nombre:"", mensaje:o.prov?(o.prov.mensaje||""):"", error:""};
     if(antes && antes!==key) refrescar(antes);
     refrescar(key);
-    const m=document.getElementById("pv-m"); if(m){ m.focus(); try{ m.setSelectionRange(m.value.length,m.value.length); }catch(e){} }
   });
   root.querySelectorAll("[data-pq]").forEach(b=>b.onclick=()=>{ const o=ownerDe(b.dataset.pq); if(!o) return; o.prov=null; guardar(); refrescar(b.dataset.pq); });
   const sinError=()=>{ if(UI.prov) UI.prov.error=""; const r=root.querySelector(".asig .req"); if(r) r.remove(); };
   root.querySelectorAll("[data-pn]").forEach(x=>x.onchange=()=>{ if(UI.prov){ UI.prov.nombre=x.value; sinError(); } });
-  root.querySelectorAll("[data-pm]").forEach(x=>x.oninput=()=>{ if(UI.prov){ UI.prov.mensaje=x.value; sinError(); } });
   root.querySelectorAll("[data-pc]").forEach(b=>b.onclick=()=>{ const k=UI.prov&&UI.prov.key; UI.prov=null; if(k) refrescar(k); });
   root.querySelectorAll("[data-ps]").forEach(b=>b.onclick=()=>{
     const d=UI.prov; if(!d) return; const o=ownerDe(d.key); if(!o) return;
-    if(!d.nombre || !d.mensaje.trim()){ d.error="Elige el proveedor y escribe el mensaje."; refrescar(d.key); return; }
+    if(!d.nombre){ d.error="Elige el proveedor."; refrescar(d.key); return; }
     o.prov={nombre:d.nombre, mensaje:d.mensaje.trim()}; UI.prov=null; marcarInicio(); guardar(); refrescar(d.key);
   });
 }

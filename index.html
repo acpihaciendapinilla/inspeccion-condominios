@@ -31,7 +31,7 @@
 *{box-sizing:border-box}
 html,body{background:var(--bg);color:var(--ink);margin:0}
 body{font-family:var(--body);font-size:16px;line-height:1.45;-webkit-text-size-adjust:100%}
-.wrap{max-width:640px;margin:0 auto;padding-inline:16px;padding-block:12px 140px}
+.wrap{max-width:640px;margin:0 auto;padding-inline:16px;padding-block:12px calc(var(--foot-h,128px) + 20px)}
 h1,h2,h3{margin:0;text-wrap:balance}
 p{margin:0}
 button{font:inherit;cursor:pointer}
@@ -190,6 +190,10 @@ textarea{min-height:76px;resize:vertical}
 .hist-top div{flex:1;min-width:0;display:flex;flex-direction:column}
 .hist .btn{min-height:44px;font-size:15px}
 .empty{text-align:center;padding:40px 8px;color:var(--muted)}
+.ready{position:fixed;inset:0;z-index:50;background:rgba(47,47,14,.45);display:flex;align-items:flex-end;justify-content:center}
+.ready-box{background:var(--bg);width:100%;max-width:640px;border-radius:18px 18px 0 0;padding:22px 16px calc(16px + env(safe-area-inset-bottom,0px));display:flex;flex-direction:column;gap:10px;text-align:center}
+.ready-box strong{font-family:var(--display);font-size:24px;font-weight:600}
+.ready-box p{margin:0 0 6px;color:var(--muted)}
 .toast{position:fixed;left:50%;bottom:calc(110px + env(safe-area-inset-bottom,0px));transform:translateX(-50%);background:var(--ink);color:#fff;padding:10px 16px;border-radius:99px;font-size:14px;z-index:40;max-width:calc(100% - 32px);text-align:center}
 
 /* Firma en pantalla completa (horizontal) */
@@ -445,6 +449,23 @@ const $footIn = document.getElementById("footIn");
 document.getElementById("topLogo").src = HP.logo;
 let CONFIG_OK = false;
 
+
+// Abre el menú de compartir. En Android el permiso se pierde si el archivo tardó en prepararse:
+// en ese caso se muestra un aviso "Listo" y el toque del botón sí lo abre.
+// Devuelve "ok", "cancel" o "fail" (si falla, se descarga el archivo).
+async function compartirArchivos(files, titulo){
+  if(!navigator.canShare || !navigator.canShare({files})) return "fail";
+  try{ await navigator.share({files,title:titulo,text:titulo}); return "ok"; }
+  catch(e){ if(e&&e.name==="AbortError") return "cancel"; if(!e||e.name!=="NotAllowedError") return "fail"; }
+  return await new Promise(res=>{
+    const ov=document.createElement("div"); ov.className="ready";
+    ov.innerHTML=`<div class="ready-box"><strong>Archivo listo</strong><p>Toca para elegir dónde compartirlo.</p><button class="btn" id="rdyGo" type="button">Compartir</button><button class="btn ghost" id="rdyDl" type="button">Descargar en su lugar</button></div>`;
+    document.body.appendChild(ov);
+    const fin=r=>{ ov.remove(); res(r); };
+    ov.querySelector("#rdyGo").onclick=async()=>{ try{ await navigator.share({files,title:titulo,text:titulo}); fin("ok"); }catch(e){ fin(e&&e.name==="AbortError"?"cancel":"fail"); } };
+    ov.querySelector("#rdyDl").onclick=()=>fin("fail");
+  });
+}
 function toast(msg){
   const t=document.getElementById("toast"); t.textContent=msg; t.hidden=false;
   clearTimeout(toast._t); toast._t=setTimeout(()=>t.hidden=true,2800);
@@ -459,6 +480,7 @@ function setTop(title, back, hall){
   if(!hb.hidden){ const n=hallazgosDe(I).length; hn.textContent=n; hn.hidden=!n; hb.setAttribute("aria-label","Agregar hallazgo"+(n?` (${n} registrados)`:"")); }
 }
 document.getElementById("hallBtn").onclick=()=>abrirHallazgo();
+try{ new ResizeObserver(()=>document.documentElement.style.setProperty("--foot-h",($foot.hidden?0:$foot.offsetHeight)+"px")).observe($foot); }catch(e){}
 function setFoot(html){
   if(!html){ $foot.hidden=true; $footIn.innerHTML=""; return; }
   $foot.hidden=false; $footIn.innerHTML=html;
@@ -604,10 +626,11 @@ function itemHTML(p){
       ${Object.entries(ESTADOS).map(([k,e])=>`<button type="button" class="st ${e.cls}" aria-pressed="${d.estado===k}" data-it="${p.id}" data-e="${k}">${e.txt}</button>`).join("")}
     </div>${extra}</article>`;
 }
+const ANDROID=/Android/i.test(navigator.userAgent);   // en Android se abre la cámara directo; en iPhone ya funciona bien
 function fotosHTML(fotos, max, key, nombre){
   return `<div class="photos">
     ${fotos.map((f,i)=>`<div class="ph"><img src="${f.src}" alt="Foto ${i+1} de ${esc(nombre)}"><button type="button" aria-label="Quitar foto" data-del="${key}" data-i="${i}">×</button></div>`).join("")}
-    ${fotos.length<max?`<label class="addph"><span style="font-size:22px;line-height:1">+</span>Foto ${fotos.length+1}/${max}<input type="file" accept="image/*" data-ph="${key}" aria-label="Agregar foto"></label>`:""}
+    ${fotos.length<max?`<label class="addph"><span style="font-size:22px;line-height:1">+</span>Foto ${fotos.length+1}/${max}<input type="file" accept="image/*"${ANDROID?' capture="environment"':""} data-ph="${key}" aria-label="Agregar foto"></label>`:""}
   </div>`;
 }
 function vSec(id){
@@ -892,7 +915,7 @@ document.getElementById("sigOk").onclick=async()=>{
   I.firma=exportarFirma(); I.firmado=new Date().toISOString(); guardar();
   await cerrarFirma(); vFirma(); toast("Firma guardada");
 };
-addEventListener("resize",()=>{ if(!$sig.hidden) layoutFirma(); });
+["resize","orientationchange","fullscreenchange"].forEach(t=>addEventListener(t,()=>{ if(!$sig.hidden){ layoutFirma(); setTimeout(layoutFirma,300); } }));
 
 /* ---------- Cierre y final ---------- */
 async function cerrarInspeccion(){
@@ -1084,10 +1107,7 @@ async function enviarSolicitud(rec, g, formato, btn){
     else { const blobs=await Promise.all(cvs.map(c=>new Promise(r=>c.toBlob(r,"image/png")))); files=blobs.map((b,i)=>new File([b], blobs.length>1?`${base}_${i+1}de${blobs.length}.png`:`${base}.png`, {type:"image/png"})); }
     const titulo=`Solicitud para ${g.nombre} · ${cd.nombre} · ${fechaCorta(rec.fecha)}`;
     let hecho=false, enviado=false;
-    if(navigator.canShare){
-      try{ if(navigator.canShare({files})){ await navigator.share({files,title:titulo,text:titulo}); hecho=true; enviado=true; } }
-      catch(e){ if(e&&e.name==="AbortError") hecho=true; }
-    }
+    { const r=await compartirArchivos(files,titulo); if(r==="ok"){ hecho=true; enviado=true; } else if(r==="cancel") hecho=true; }
     if(!hecho){
       for(const f of files){ const url=URL.createObjectURL(f); const a=document.createElement("a"); a.href=url; a.download=f.name; document.body.appendChild(a); a.click(); a.remove(); setTimeout(()=>URL.revokeObjectURL(url),4000); await new Promise(r=>setTimeout(r,350)); }
       toast(pdf?"PDF descargado":(files.length>1?"Imágenes descargadas":"Imagen descargada")); enviado=true;
@@ -1290,11 +1310,7 @@ async function compartirPDF(rec, btn){
     const resumen=`Inspección ${cd.nombre} · ${fechaCorta(rec.fecha)} · ${rec.admin}`+(c.urgente||c.malo?` · ${c.urgente} urgente, ${c.malo} malo`:" · todo en buen estado");
     let hecho=false, enviado=false;
     // 1) Teléfono: menú de compartir (Slack, WhatsApp, correo…)
-    if(navigator.canShare){
-      try{ const file=new File([blob],nombre,{type:"application/pdf"});
-        if(navigator.canShare({files:[file]})){ await navigator.share({files:[file],title:resumen,text:resumen}); hecho=true; enviado=true; } }
-      catch(e){ if(e&&e.name==="AbortError") hecho=true; }
-    }
+    { const r=await compartirArchivos([new File([blob],nombre,{type:"application/pdf"})],resumen); if(r==="ok"){ hecho=true; enviado=true; } else if(r==="cancel") hecho=true; }
     // 2) Computadora: descarga directa
     if(!hecho){ const url=URL.createObjectURL(blob); const a=document.createElement("a"); a.href=url; a.download=nombre; document.body.appendChild(a); a.click(); a.remove(); setTimeout(()=>URL.revokeObjectURL(url),4000); toast("PDF descargado"); enviado=true; }
     if(enviado){

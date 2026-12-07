@@ -1129,15 +1129,29 @@ function vHist(){
   }
   const enviadas=lista.filter(h=>h.compartido).length;
   $app.innerHTML=`<div class="hist-tools"><p class="muted" style="font-size:14px">Guardadas en este teléfono.</p>
-      ${enviadas?`<button class="link" id="bLimpiar" type="button">Borrar enviadas (${enviadas})</button>`:""}</div>
+      <span style="display:flex;gap:14px;flex-wrap:wrap;justify-content:flex-end">${enviadas?`<button class="link" id="bLimpiar" type="button">Borrar enviadas (${enviadas})</button>`:""}${lista.length>1?`<button class="link" id="bTodas" type="button" style="color:var(--urg)">Borrar todas (${lista.length})</button>`:""}</span></div>
     <div id="limpiar"></div>
     <ul class="hist">${lista.map(h=>{ const c=conteos(h); const cd=condoDe(h);
       return `<li><div class="hist-top"><img src="${logoDe(cd)}" alt=""><div><strong>${esc(cd.nombre)}</strong><span class="muted tnum" style="font-size:14px">${fechaCorta(h.fecha)} · ${hora(h.inicio)} – ${hora(h.fin)} · ${esc(h.admin)}</span></div></div>
         <div class="pills">${h.compartido?`<span class="pill prog">✓ Compartido</span>`:`<span class="pill na">Sin compartir</span>`}${c.urgente?`<span class="pill urg">${c.urgente} urgente</span>`:""}${c.malo?`<span class="pill bad">${c.malo} malo</span>`:""}</div>
         <div class="sol-btns"><button class="btn sec" type="button" data-pdf="${h.id}">Compartir PDF</button>
-        ${solicitudesDe(h).map((g,i)=>solicitudCard(h,g,i)).join("")}</div></li>`;}).join("")}</ul>`;
+        ${solicitudesDe(h).map((g,i)=>solicitudCard(h,g,i)).join("")}</div>
+        <div class="del-slot" style="margin-top:10px;text-align:right"><button class="link" type="button" data-borrar="${h.id}" style="color:var(--urg)">Borrar esta inspección</button></div></li>`;}).join("")}</ul>`;
   $app.querySelectorAll("[data-pdf]").forEach(b=>b.onclick=()=>compartirPDF(HIST.find(h=>h.id===b.dataset.pdf), b));
   bindSolicitudes($app);
+  $app.querySelectorAll("[data-borrar]").forEach(b=>b.onclick=()=>{
+    const id=b.dataset.borrar, slot=b.parentElement;
+    slot.innerHTML=`<div class="confirm" style="text-align:left"><strong>¿Borrar esta inspección?</strong><span class="muted">Se quita de este teléfono con sus fotos. Si ya compartiste el PDF, sigue en Slack.</span>
+      <div class="row2"><button class="btn sec" data-no type="button">Cancelar</button><button class="btn danger" data-si type="button">Borrar</button></div></div>`;
+    slot.querySelector("[data-no]").onclick=()=>vHist();
+    slot.querySelector("[data-si]").onclick=async()=>{ HIST=HIST.filter(h=>h.id!==id); await DB.set("historial",HIST); vHist(); toast("Inspección borrada"); };
+  });
+  const bt=document.getElementById("bTodas"); if(bt) bt.onclick=()=>{
+    document.getElementById("limpiar").innerHTML=`<div class="confirm" style="margin-block:8px"><strong>¿Borrar las ${lista.length} inspecciones?</strong><span class="muted">Se quitan de este teléfono con sus fotos. Revisa que ya hayas compartido lo que necesites.</span>
+      <div class="row2"><button class="btn sec" id="tNo" type="button">Cancelar</button><button class="btn danger" id="tYes" type="button">Borrar todas</button></div></div>`;
+    document.getElementById("tNo").onclick=()=>vHist();
+    document.getElementById("tYes").onclick=async()=>{ HIST=[]; await DB.set("historial",HIST); vHist(); toast("Inspecciones borradas"); };
+  };
   const bl=document.getElementById("bLimpiar"); if(bl) bl.onclick=()=>{
     document.getElementById("limpiar").innerHTML=`<div class="confirm" style="margin-block:8px"><strong>¿Borrar las ${enviadas} inspecciones ya compartidas?</strong><span class="muted">Se quitan de este teléfono con sus fotos para liberar espacio. Los PDF ya enviados siguen en Slack.</span>
       <div class="row2"><button class="btn sec" id="lNo" type="button">Cancelar</button><button class="btn danger" id="lYes" type="button">Borrar</button></div></div>`;

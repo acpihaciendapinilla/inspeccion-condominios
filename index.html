@@ -785,7 +785,7 @@ function comprimir(file, alta){
         const c=document.createElement("canvas"); c.width=w; c.height=h;
         c.getContext("2d").drawImage(img,0,0,w,h);
         const o={src:c.toDataURL("image/jpeg",0.72), w, h, hora:new Date().toISOString()};
-        if(alta){ const m2=2560, k2=Math.min(1,m2/Math.max(img.naturalWidth,img.naturalHeight)); const c2=document.createElement("canvas"); c2.width=Math.round(img.naturalWidth*k2); c2.height=Math.round(img.naturalHeight*k2); c2.getContext("2d").drawImage(img,0,0,c2.width,c2.height); o.hq=c2.toDataURL("image/jpeg",0.93); }
+        if(alta){ const m2=4096, k2=Math.min(1,m2/Math.max(img.naturalWidth,img.naturalHeight)); const c2=document.createElement("canvas"); c2.width=Math.round(img.naturalWidth*k2); c2.height=Math.round(img.naturalHeight*k2); c2.getContext("2d").drawImage(img,0,0,c2.width,c2.height); o.hq=c2.toDataURL("image/jpeg",0.97); }
         res(o);
       };
       img.src=fr.result;

@@ -1102,10 +1102,11 @@ async function enviarSolicitud(rec, g, formato, btn){
     else { const blobs=await Promise.all(cvs.map(c=>new Promise(r=>c.toBlob(r,"image/png")))); files=blobs.map((b,i)=>new File([b], blobs.length>1?`${base}_${i+1}de${blobs.length}.png`:`${base}.png`, {type:"image/png"})); }
     const titulo=`Solicitud para ${g.nombre} · ${cd.nombre} · ${fechaCorta(rec.fecha)}`;
     let hecho=false, enviado=false;
-    { const r=await compartirArchivos(files,titulo); if(r==="ok"){ hecho=true; enviado=true; } else if(r==="cancel") hecho=true; }
+    // En Android la imagen se descarga directo: aparece sola en la Galería (álbum Descargas). En iPhone se usa el menú de compartir (Guardar imagen).
+    if(!(ANDROID && !pdf)){ const r=await compartirArchivos(files,titulo); if(r==="ok"){ hecho=true; enviado=true; } else if(r==="cancel") hecho=true; }
     if(!hecho){
       for(const f of files){ const url=URL.createObjectURL(f); const a=document.createElement("a"); a.href=url; a.download=f.name; document.body.appendChild(a); a.click(); a.remove(); setTimeout(()=>URL.revokeObjectURL(url),4000); await new Promise(r=>setTimeout(r,350)); }
-      toast(pdf?"PDF descargado":(files.length>1?"Imágenes descargadas":"Imagen descargada")); enviado=true;
+      toast(pdf?"PDF descargado":(ANDROID?(files.length>1?"Imágenes guardadas en la Galería":"Imagen guardada en la Galería"):(files.length>1?"Imágenes descargadas":"Imagen descargada"))); enviado=true;
     }
     if(enviado){
       (rec.solicitudes ||= {})[g.nombre]=new Date().toISOString();

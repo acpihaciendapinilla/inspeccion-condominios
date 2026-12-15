@@ -625,11 +625,26 @@ function itemHTML(p){
       ${Object.entries(ESTADOS).map(([k,e])=>`<button type="button" class="st ${e.cls}" aria-pressed="${d.estado===k}" data-it="${p.id}" data-e="${k}">${e.txt}</button>`).join("")}
     </div>${extra}</article>`;
 }
-const ANDROID=/Android/i.test(navigator.userAgent);   // en Android se abre la cámara directo; en iPhone ya funciona bien
+const ANDROID=/Android/i.test(navigator.userAgent);
+// En Android el botón de foto pregunta: tomar foto o elegir de la galería (en iPhone el teléfono ya pregunta solo).
+let phAbriendo=false;
+if(ANDROID) document.addEventListener("click",e=>{
+  const lab=e.target.closest&&e.target.closest(".addph"); if(!lab || phAbriendo) return;
+  e.preventDefault(); e.stopPropagation();
+  const inp=lab.querySelector("input[type=file]"); if(!inp) return;
+  const ov=document.createElement("div"); ov.className="ready";
+  ov.innerHTML=`<div class="ready-box"><strong>Agregar foto</strong><button class="btn" id="phCam" type="button">Tomar foto</button><button class="btn sec" id="phGal" type="button">Elegir de la galería</button><button class="btn ghost" id="phNo" type="button">Cancelar</button></div>`;
+  document.body.appendChild(ov);
+  const abrir=cam=>{ ov.remove(); if(cam) inp.setAttribute("capture","environment"); else inp.removeAttribute("capture"); phAbriendo=true; inp.click(); phAbriendo=false; };
+  ov.querySelector("#phCam").onclick=()=>abrir(true);
+  ov.querySelector("#phGal").onclick=()=>abrir(false);
+  ov.querySelector("#phNo").onclick=()=>ov.remove();
+  ov.onclick=ev=>{ if(ev.target===ov) ov.remove(); };
+}, true);
 function fotosHTML(fotos, max, key, nombre){
   return `<div class="photos">
     ${fotos.map((f,i)=>`<div class="ph"><img src="${f.src}" alt="Foto ${i+1} de ${esc(nombre)}"><button type="button" aria-label="Quitar foto" data-del="${key}" data-i="${i}">×</button></div>`).join("")}
-    ${fotos.length<max?`<label class="addph"><span style="font-size:22px;line-height:1">+</span>Foto ${fotos.length+1}/${max}<input type="file" accept="image/*"${ANDROID?' capture="environment"':""} data-ph="${key}" aria-label="Agregar foto"></label>`:""}
+    ${fotos.length<max?`<label class="addph"><span style="font-size:22px;line-height:1">+</span>Foto ${fotos.length+1}/${max}<input type="file" accept="image/*" data-ph="${key}" aria-label="Agregar foto"></label>`:""}
   </div>`;
 }
 function vSec(id){

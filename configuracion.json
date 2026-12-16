@@ -23,8 +23,22 @@
   ],
   "proveedores": [
     {
-      "nombre": "Light Blue",
-      "tipo": "Piscinas"
+      "nombre": "Diseños y Jardines"
+    },
+    {
+      "nombre": "Jardeco"
+    },
+    {
+      "nombre": "Light Blue"
+    },
+    {
+      "nombre": "Servicios Técnicos"
+    },
+    {
+      "nombre": "Suazo"
+    },
+    {
+      "nombre": "Vida Verde"
     }
   ],
   "condominios": [

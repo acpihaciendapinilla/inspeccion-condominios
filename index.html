@@ -271,7 +271,7 @@ function aplicarConfig(cfg){
   CONDOMINIOS = cfg.condominios.map(c=>({id:c.id, nombre:String(c.nombre).trim(), logo:c.logo?String(c.logo):""}));
   SECCIONES = cfg.apartados.map(a=>({id:a.id, nombre:String(a.nombre).trim(), puntos:a.puntos.map(p=>({id:p.id, nombre:String(p.nombre).trim()}))}));
   USUARIOS = cfg.usuarios.map(u=>({id:slug(u.nombre), nombre:String(u.nombre).trim(), cargo:String(u.cargo).trim()}));
-  PROVEEDORES = (cfg.proveedores||[]).map(p=>({nombre:String(p.nombre).trim(), tipo:String(p.tipo||"").trim()}));
+  PROVEEDORES = (cfg.proveedores||[]).map(p=>({nombre:String(p.nombre).trim()}));
 }
 
 /* ---------- Lectura del Google Sheet ---------- */
@@ -303,7 +303,7 @@ async function pestana(nombre, columnas, todas){
               .filter(o=>o[columnas[0]] && slug(o.Activo||"")!=="no");
 }
 async function configDesdeSheet(){
-  const [cs,ps,cg,pv]=await Promise.all([pestana("Condominios",["Nombre","Logo","Activo"]), pestana("Puntos",["Apartado","Punto","Activo"]), pestana("Usuarios",["Nombre","Cargo","Activo"]), pestana("Proveedores",["Nombre","Tipo","Activo"],true)]);
+  const [cs,ps,cg,pv]=await Promise.all([pestana("Condominios",["Nombre","Logo","Activo"]), pestana("Puntos",["Apartado","Punto","Activo"]), pestana("Usuarios",["Nombre","Cargo","Activo"]), pestana("Proveedores",["Nombre","Activo"],true)]);
   const vistos=new Set(), condominios=[];
   cs.forEach(c=>{ const id=slug(c.Nombre); if(id && !vistos.has(id)){ vistos.add(id); condominios.push({id, nombre:c.Nombre, logo:logoDrive(c.Logo,c.Nombre)}); } });
   const apartados=[], porId={};
@@ -311,7 +311,7 @@ async function configDesdeSheet(){
     if(!porId[aid]){ porId[aid]={id:aid, nombre:p.Apartado||"General", puntos:[]}; apartados.push(porId[aid]); }
     const pid=aid+"-"+slug(p.Punto); if(pid!==aid+"-" && !porId[aid].puntos.some(x=>x.id===pid)) porId[aid].puntos.push({id:pid, nombre:p.Punto}); });
   const usuarios=[]; cg.forEach(u=>{ if(u.Cargo && !usuarios.some(x=>slug(x.nombre)===slug(u.Nombre))) usuarios.push({nombre:u.Nombre, cargo:u.Cargo}); });
-  const proveedores=[]; pv.forEach(p=>{ if(!proveedores.some(x=>slug(x.nombre)===slug(p.Nombre))) proveedores.push({nombre:p.Nombre, tipo:p.Tipo}); });
+  const proveedores=[]; pv.forEach(p=>{ if(!proveedores.some(x=>slug(x.nombre)===slug(p.Nombre))) proveedores.push({nombre:p.Nombre}); });
   return {condominios, apartados, usuarios, proveedores};
 }
 async function cargarConfig(){
@@ -733,7 +733,7 @@ function asignarHTML(key, o){
     const lista = PROVEEDORES.some(p=>p.nombre===b.nombre) || !b.nombre ? PROVEEDORES : [{nombre:b.nombre,tipo:""},...PROVEEDORES];
     return `<div class="asig"><strong>Asignar a proveedor</strong>
       <label class="f" for="pv-n" style="font-size:15px">Proveedor
-        <select id="pv-n" data-pn><option value="">Elige un proveedor</option>${lista.map(p=>`<option value="${esc(p.nombre)}" ${b.nombre===p.nombre?"selected":""}>${esc(p.nombre)}${p.tipo?" · "+esc(p.tipo):""}</option>`).join("")}</select></label>
+        <select id="pv-n" data-pn><option value="">Elige un proveedor</option>${lista.map(p=>`<option value="${esc(p.nombre)}" ${b.nombre===p.nombre?"selected":""}>${esc(p.nombre)}</option>`).join("")}</select></label>
       ${b.error?`<span class="req">${esc(b.error)}</span>`:""}
       <div class="row2"><button class="btn sec" type="button" data-pc>Cancelar</button><button class="btn" type="button" data-ps>Guardar</button></div></div>`;
   }
@@ -786,7 +786,7 @@ function vHallazgo(){
       <label class="f" for="h-t">Detalle<textarea id="h-t" maxlength="140">${esc(h.titulo)}</textarea></label>
       <div class="f" style="display:flex;flex-direction:column;gap:6px;font-weight:600">Fotos<span class="hint">Hasta ${MAX_FOTOS_H} fotos.</span>${fotosHTML(h.fotos, MAX_FOTOS_H, "h", "hallazgo")}</div>
       ${PROVEEDORES.length?`<label class="f" for="h-p"><span>Proveedor <span class="hint">(opcional)</span></span>
-        <select id="h-p"><option value="">Sin proveedor</option>${lista.map(p=>`<option value="${esc(p.nombre)}" ${h.prov&&h.prov.nombre===p.nombre?"selected":""}>${esc(p.nombre)}${p.tipo?" · "+esc(p.tipo):""}</option>`).join("")}</select></label>`:""}
+        <select id="h-p"><option value="">Sin proveedor</option>${lista.map(p=>`<option value="${esc(p.nombre)}" ${h.prov&&h.prov.nombre===p.nombre?"selected":""}>${esc(p.nombre)}</option>`).join("")}</select></label>`:""}
     </div>`;
   const y=()=>{ const v=scrollY; vHallazgo(); scrollTo(0,v); };
   const t=document.getElementById("h-t");
@@ -1436,7 +1436,7 @@ function construirPDF(rec, cd, hp){
   y+=28; doc.setDrawColor(...INK); doc.setLineWidth(0.4); doc.line(sx,y,sx+80,y); y+=5;
   doc.setFont("helvetica","bold"); doc.setFontSize(10.5); doc.setTextColor(...INK); doc.text(rec.admin,W/2,y,{align:"center"}); y+=5;
   doc.setFont("helvetica","normal"); doc.setFontSize(9); doc.setTextColor(...MUTED);
-  doc.text(`${cargo} · ${cd.nombre} · Firmado el ${fechaCorta(rec.fecha)} a las ${hora(rec.firmado||rec.fin)}`,W/2,y,{align:"center"}); y+=12;
+  doc.text(`${cargo} · ${cd.nombre}`,W/2,y,{align:"center"}); y+=12;
 
   // Pie de página
   const n=doc.getNumberOfPages();

@@ -538,7 +538,7 @@ function vHome(){
       ${I ? `<button class="btn" id="bCont" type="button">Continuar inspección</button>`
           : `<button class="btn" id="bIni" type="button">Nueva inspección</button>`}
       ${R ? `<button class="btn sec" id="bRepC" type="button">Continuar reporte</button>`
-          : `<button class="btn sec" id="bRep" type="button">Reporte puntual</button>`}
+          : `<button class="btn sec" id="bRep" type="button">Nuevo reporte</button>`}
       <button class="btn sec" id="bHist" type="button">Inspecciones hechas${HIST.length?` (${HIST.length})`:""}</button>
     </div>
     ${CONFIG_OK?"":`<p class="req" style="text-align:center">No se pudo cargar la lista de condominios. Abre la app con señal al menos una vez.</p>`}
@@ -558,7 +558,7 @@ function personasHTML(selId){
 }
 function vStart(){
   const REP=!!view.rep;
-  setTop(REP?"Reporte puntual":"Nueva inspección", ()=>go({name:"home"}));
+  setTop(REP?"Nuevo reporte":"Nueva inspección", ()=>go({name:"home"}));
   if(sel.condo && !CONDOMINIOS.some(c=>c.id===sel.condo)) sel.condo=null;
   if(sel.usuario===null) sel.usuario=LS.get("usuario")||"";
   if(!USUARIOS.some(u=>u.id===sel.usuario)) sel.usuario="";
@@ -991,7 +991,7 @@ function nuevoReporte(persona, condo, logo){
 function vRep(){
   const cd=condoDe(R);
   setTop(cd.nombre, ()=>go({name:"home"}));
-  $app.innerHTML=`<section class="ihead"><img src="${logoDe(cd)}" alt=""><div><p class="eyebrow">${esc(R.admin)} · ${fechaCorta(R.fecha)}</p><h2>Reporte puntual</h2></div></section>
+  $app.innerHTML=`<section class="ihead"><img src="${logoDe(cd)}" alt=""><div><p class="eyebrow">${esc(R.admin)} · ${fechaCorta(R.fecha)}</p><h2>Reporte</h2></div></section>
     <section class="block" style="padding-top:6px">
       <label class="f" for="r-t">Título<input type="text" id="r-t" maxlength="80" value="${esc(R.titulo)}"></label>
       <label class="f" for="r-d">Descripción breve<textarea id="r-d" maxlength="400">${esc(R.descripcion)}</textarea></label>
@@ -1005,7 +1005,7 @@ function vRep(){
         <button type="button" class="rdel" data-rdel="${i}" aria-label="Quitar foto">×</button></div>`).join("")}
       ${R.fotos.length<MAX_FOTOS_R?`<div class="photos"><label class="addph"><span style="font-size:22px;line-height:1">+</span>Foto ${R.fotos.length+1}/${MAX_FOTOS_R}<input type="file" accept="image/*" data-rph aria-label="Agregar foto"></label></div>`:""}
     </section>
-    <section class="block"><label class="f" for="r-n">Observaciones <span class="muted" style="font-weight:400">(opcional)</span><textarea id="r-n" maxlength="500">${esc(R.notas)}</textarea></label></section>`;
+    <section class="block"><label class="f" for="r-n">Notas <span class="muted" style="font-weight:400">(opcional)</span><textarea id="r-n" maxlength="500">${esc(R.notas)}</textarea></label></section>`;
   const listo=()=>R.titulo.trim().length>0;
   setFoot(`<span class="foot-note" id="rNota" ${listo()?"hidden":""}>Falta el título</span><button class="btn" id="bRF" type="button" ${listo()?"":"disabled"}>Revisar y firmar</button>`);
   const upd=()=>{ document.getElementById("bRF").disabled=!listo(); document.getElementById("rNota").hidden=listo(); };
@@ -1453,7 +1453,7 @@ function construirReporte(rec, cd, hp, fotos){
 
   try{ if(hp) doc.addImage(hp.data,"JPEG",M,y,46,46*hp.h/hp.w); }catch(e){}
   doc.setFont("helvetica","bold"); doc.setFontSize(16); doc.setTextColor(...INK);
-  doc.text("Reporte puntual", W-M, y+6, {align:"right"});
+  doc.text("Reporte", W-M, y+6, {align:"right"});
   doc.setFont("helvetica","normal"); doc.setFontSize(10); doc.setTextColor(...MUTED);
   doc.text(fechaLarga(rec.fecha), W-M, y+12, {align:"right"});
   y+=20; doc.setDrawColor(...OLIVE); doc.setLineWidth(0.6); doc.line(M,y,W-M,y); y+=6;
@@ -1473,20 +1473,20 @@ function construirReporte(rec, cd, hp, fotos){
     const par=fotos.slice(i,i+2);
     const dims=par.map(f=>{ let w=colW, h=colW*f.h/f.w; if(h>maxH){ h=maxH; w=maxH*f.w/f.h; } return {w,h}; });
     doc.setFont("helvetica","normal"); doc.setFontSize(9);
-    const caps=par.map(f=>f.pie?doc.splitTextToSize(f.pie,colW).slice(0,3):[]);
+    const caps=par.map((f,j)=>f.pie?doc.splitTextToSize(f.pie,Math.max(dims[j].w,40)).slice(0,3):[]);
     const etiq=par.some(f=>f.etapa)?7:0;
     const alto=etiq+Math.max(...dims.map(d=>d.h))+(caps.some(c=>c.length)?Math.max(...caps.map(c=>c.length))*4.2+3:0)+7;
     espacio(alto);
     par.forEach((f,j)=>{ const x=M+j*(colW+gap), d=dims[j], ix=x+(colW-d.w)/2;
-      if(f.etapa){ doc.setFont("helvetica","bold"); doc.setFontSize(8.5); const tw=doc.getTextWidth(f.etapa)+7; doc.setFillColor(...SOFT); doc.roundedRect(x,y,tw,5.4,2.7,2.7,"F"); doc.setTextColor(...OLIVED); doc.text(f.etapa,x+tw/2,y+3.8,{align:"center"}); }
+      if(f.etapa){ doc.setFont("helvetica","bold"); doc.setFontSize(8.5); const tw=doc.getTextWidth(f.etapa)+7; doc.setFillColor(...SOFT); doc.roundedRect(x+colW/2-tw/2,y,tw,5.4,2.7,2.7,"F"); doc.setTextColor(...OLIVED); doc.text(f.etapa,x+colW/2,y+3.8,{align:"center"}); }
       try{ doc.addImage(f.src,"JPEG",ix,y+etiq,d.w,d.h); }catch(e){}
       doc.setDrawColor(...LINE); doc.setLineWidth(0.2); doc.rect(ix,y+etiq,d.w,d.h,"S");
-      if(caps[j].length){ doc.setFont("helvetica","normal"); doc.setFontSize(9); doc.setTextColor(...MUTED); doc.text(caps[j],x,y+etiq+d.h+4.4); }
+      if(caps[j].length){ doc.setFont("helvetica","normal"); doc.setFontSize(9); doc.setTextColor(...MUTED); doc.text(caps[j],x+colW/2,y+etiq+d.h+4.4,{align:"center"}); }
     });
     y+=alto;
   }
 
-  if((rec.notas||"").trim()){ y+=2; titulo("Observaciones"); parrafo(rec.notas.trim()); }
+  if((rec.notas||"").trim()){ y+=2; titulo("Notas"); parrafo(rec.notas.trim()); }
 
   espacio(46); y+=6;
   const sx=W/2-40;

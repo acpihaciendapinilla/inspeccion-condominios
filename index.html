@@ -172,6 +172,13 @@ textarea{min-height:76px;resize:vertical}
 .stats div+div{border-left:1px solid var(--line)}
 .stats b{font-size:22px}
 .stats span{font-size:12px;color:var(--muted)}
+.rph{display:flex;gap:10px;align-items:flex-start;padding:10px;border:1px solid var(--line);border-radius:var(--r)}
+.rph img{width:84px;height:84px;object-fit:cover;border-radius:10px;flex:none}
+.rph .rb{flex:1;min-width:0;display:flex;flex-direction:column;gap:8px}
+.chips{display:flex;gap:8px}
+.chip{border:1px solid var(--line);background:var(--bg);color:var(--muted);border-radius:99px;padding:6px 14px;font-weight:600;font-size:14px}
+.chip[aria-pressed=true]{background:var(--olive-dark);border-color:var(--olive-dark);color:#fff}
+.rdel{border:0;background:none;color:var(--urg);font-size:24px;line-height:1;padding:2px 6px;flex:none}
 .sigbox{width:100%;min-height:140px;border:1.5px dashed var(--olive);border-radius:var(--r);background:var(--surface);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;color:var(--olive-dark);font-weight:600;padding:12px}
 .sigbox.signed{border-style:solid;background:#fff}
 .sigbox img{width:100%;max-height:120px;object-fit:contain}
@@ -385,6 +392,11 @@ const LS = {
 
 /* ===================== Estado ===================== */
 let I = null;          // inspección en curso
+let R = null;          // reporte puntual en curso
+let FIR = null;        // registro que se está firmando (null = la inspección)
+let tR = null;
+const MAX_FOTOS_R = 10;   // fotos por reporte puntual
+function guardarR(){ clearTimeout(tR); tR=setTimeout(()=>DB.set("actualR",R),250); }
 let HIST = [];         // inspecciones terminadas
 let view = {name:"home"};
 let saveTimer = null;
@@ -406,7 +418,7 @@ function nuevaInspeccion(persona, condo, logo){
   // Se guarda una copia de la configuración: si mañana cambia, esta inspección y su PDF no cambian.
   return {id:"i"+Date.now(), admin:persona.nombre, cargo:persona.cargo, condo:condo.id,
     condoInfo:{id:condo.id, nombre:condo.nombre, logo:condo.logo, data:logo?logo.data:null, w:logo?logo.w:1, h:logo?logo.h:1},
-    secciones:JSON.parse(JSON.stringify(SECCIONES)), fecha:hoyISO(), creado:new Date().toISOString(), inicio:null, fin:null,
+    secciones:JSON.parse(JSON.stringify(SECCIONES)), fecha:hoyISO(), creado:new Date().toISOString(), inicio:new Date().toISOString(), fin:null,
     items:{}, hallazgos:[], solicitudes:{},
     firma:null, cerrado:false, compartido:null};
 }
@@ -493,6 +505,9 @@ function render(){
   if(v==="sec") return vSec(view.id);
   if(v==="hallazgo") return vHallazgo();
   if(v==="firma") return vFirma();
+  if(v==="rep") return vRep();
+  if(v==="repfirma") return vRepFirma();
+  if(v==="repfinal") return vRepFinal();
   if(v==="final") return vFinal();
   if(v==="hist") return vHist();
 }
@@ -508,6 +523,13 @@ function vHome(){
       <strong>${esc(c.nombre)}</strong>
       <span class="muted">${esc(I.admin)} · ${a.hechos} de ${a.n} listos</span></div></div>`;
   }
+  if(R){
+    const c=condoDe(R);
+    resume+=`<div class="resume"><img src="${logoDe(c)}" alt=""><div>
+      <span class="eyebrow">Reporte en curso</span>
+      <strong>${esc(c.nombre)}</strong>
+      <span class="muted">${esc(R.admin)}${R.titulo?" · "+esc(R.titulo):""}</span></div></div>`;
+  }
   $app.innerHTML=`<section class="home">
     <img src="${HP.logo}" alt="Hacienda Pinilla">
     <div><p class="eyebrow">COA · Administración de Condominios</p><h1>Inspección de Condominios</h1></div>
@@ -515,12 +537,16 @@ function vHome(){
     <div class="stack">
       ${I ? `<button class="btn" id="bCont" type="button">Continuar inspección</button>`
           : `<button class="btn" id="bIni" type="button">Nueva inspección</button>`}
+      ${R ? `<button class="btn sec" id="bRepC" type="button">Continuar reporte</button>`
+          : `<button class="btn sec" id="bRep" type="button">Reporte puntual</button>`}
       <button class="btn sec" id="bHist" type="button">Inspecciones hechas${HIST.length?` (${HIST.length})`:""}</button>
     </div>
     ${CONFIG_OK?"":`<p class="req" style="text-align:center">No se pudo cargar la lista de condominios. Abre la app con señal al menos una vez.</p>`}
   </section>`;
   const bi=document.getElementById("bIni"); if(bi){ bi.disabled=!CONFIG_OK; bi.onclick=()=>go({name:"start"}); }
   const bc=document.getElementById("bCont"); if(bc) bc.onclick=()=>go({name: I.firma?"firma":"insp"});
+  const br=document.getElementById("bRep"); if(br){ br.disabled=!CONFIG_OK; br.onclick=()=>go({name:"start",rep:true}); }
+  const brc=document.getElementById("bRepC"); if(brc) brc.onclick=()=>go({name: R.firma?"repfirma":"rep"});
   document.getElementById("bHist").onclick=()=>go({name:"hist"});
 }
 
@@ -531,24 +557,25 @@ function personasHTML(selId){
   return `<div class="personas" role="group" aria-label="Quién inspecciona">${USUARIOS.map(u=>`<button class="ucard" type="button" data-u="${esc(u.id)}" aria-pressed="${selId===u.id}"><b>${esc(u.nombre)}</b><small>${esc(u.cargo)}</small></button>`).join("")}</div>`;
 }
 function vStart(){
-  setTop("Nueva inspección", ()=>go({name:"home"}));
+  const REP=!!view.rep;
+  setTop(REP?"Reporte puntual":"Nueva inspección", ()=>go({name:"home"}));
   if(sel.condo && !CONDOMINIOS.some(c=>c.id===sel.condo)) sel.condo=null;
   if(sel.usuario===null) sel.usuario=LS.get("usuario")||"";
   if(!USUARIOS.some(u=>u.id===sel.usuario)) sel.usuario="";
   $app.innerHTML=`<section class="block" style="padding-top:12px">
-      <h3>1 · ¿Quién inspecciona?</h3>
+      <h3>1 · ${REP?"¿Quién reporta?":"¿Quién inspecciona?"}</h3>
       ${personasHTML(sel.usuario)}
       <span class="hint">Se recuerda en este teléfono.</span>
     </section>
     <section class="block">
-      <h3>2 · Condominio a inspeccionar</h3>
+      <h3>2 · ${REP?"Condominio del reporte":"Condominio a inspeccionar"}</h3>
       <div class="condos" role="group" aria-label="Condominio">
         ${CONDOMINIOS.map(c=>`<button class="ccard" type="button" data-c="${esc(c.id)}" aria-pressed="${sel.condo===c.id}">${c.logo?`<img src="${esc(c.logo)}" alt="" onerror="this.remove()">`:""}<span>${esc(c.nombre)}</span></button>`).join("")}
       </div>
     </section>
-    <p class="muted" style="font-size:14px;padding-top:14px">Fecha: <strong>${fechaLarga(hoyISO())}</strong>. La hora de inicio y fin se registran solas.</p>`;
+    <p class="muted" style="font-size:14px;padding-top:14px">Fecha: <strong>${fechaLarga(hoyISO())}</strong>.${REP?"":" La hora de inicio y fin se registran solas."}</p>`;
   const listo=()=>sel.usuario&&sel.condo;
-  setFoot(`<button class="btn" id="bGo" type="button" ${listo()?"":"disabled"}>Comenzar inspección</button>`);
+  setFoot(`<button class="btn" id="bGo" type="button" ${listo()?"":"disabled"}>${REP?"Comenzar reporte":"Comenzar inspección"}</button>`);
   const upd=()=>{ document.getElementById("bGo").disabled=!listo(); };
   $app.querySelectorAll("[data-u]").forEach(b=>b.onclick=()=>{ sel.usuario=b.dataset.u; const y=scrollY; vStart(); scrollTo(0,y); });
   $app.querySelectorAll("[data-c]").forEach(b=>b.onclick=()=>{ sel.condo=b.dataset.c; const y=scrollY; vStart(); scrollTo(0,y); });
@@ -559,7 +586,8 @@ function vStart(){
     const b=document.getElementById("bGo"); b.disabled=true; b.textContent="Preparando…";
     const logo=await imgDatos(condo.logo);
     LS.set("usuario",persona.id); sel={usuario:null,condo:null};
-    I=nuevaInspeccion(persona, condo, logo); guardar(); go({name:"insp"});
+    if(REP){ R=nuevoReporte(persona, condo, logo); guardarR(); go({name:"rep"}); }
+    else { I=nuevaInspeccion(persona, condo, logo); guardar(); go({name:"insp"}); }
   };
 }
 
@@ -836,7 +864,7 @@ function vFirma(){
       <div id="quien" style="display:flex;justify-content:space-between;align-items:center;gap:10px"><div><strong>${esc(I.admin)}</strong><div class="muted" style="font-size:14px">${esc(cargoDe(I))}</div></div><button class="link" id="bCorr" type="button">Cambiar persona</button></div>
       <button class="sigbox ${I.firma?"signed":""}" id="bSig" type="button">${I.firma?`<img src="${I.firma}" alt="Firma"><span style="font-size:14px">Tocar para volver a firmar</span>`:`<span style="font-size:28px">✍</span>Tocar para firmar<span class="hint">La pantalla se pone en horizontal</span>`}</button>
     </section>`;
-  document.getElementById("bSig").onclick=()=>abrirFirma();
+  document.getElementById("bSig").onclick=()=>{ FIR=null; abrirFirma(); };
   document.getElementById("bCorr").onclick=()=>{
     const q=document.getElementById("quien"); q.style.display="block";
     const actual=USUARIOS.find(u=>u.nombre===I.admin);
@@ -894,7 +922,7 @@ $cv.addEventListener("pointermove",e=>{ if(!SIG.cur) return; e.preventDefault();
 ["pointerup","pointercancel","pointerleave"].forEach(t=>$cv.addEventListener(t,()=>{ SIG.cur=null; }));
 async function abrirFirma(){
   SIG.strokes=[]; SIG.cur=null;
-  document.getElementById("sigName").textContent="Firma de "+I.admin;
+  document.getElementById("sigName").textContent="Firma de "+(FIR||I).admin;
   $sig.hidden=false; document.body.style.overflow="hidden";
   try{ if(document.documentElement.requestFullscreen && !document.fullscreenElement) await document.documentElement.requestFullscreen(); }catch(e){}
   try{ if(screen.orientation && screen.orientation.lock) await screen.orientation.lock("landscape"); }catch(e){}
@@ -922,8 +950,9 @@ document.getElementById("sigRedo").onclick=()=>{ SIG.strokes=[]; dibujarFirma();
 document.getElementById("sigCancel").onclick=()=>cerrarFirma();
 document.getElementById("sigOk").onclick=async()=>{
   if(!SIG.strokes.length) return;
-  I.firma=exportarFirma(); I.firmado=new Date().toISOString(); guardar();
-  await cerrarFirma(); vFirma(); toast("Firma guardada");
+  const T=FIR||I; T.firma=exportarFirma(); T.firmado=new Date().toISOString();
+  await cerrarFirma(); FIR=null; toast("Firma guardada");
+  if(T===R){ guardarR(); vRepFirma(); } else { guardar(); vFirma(); }
 };
 ["resize","orientationchange","fullscreenchange"].forEach(t=>addEventListener(t,()=>{ if(!$sig.hidden){ layoutFirma(); setTimeout(layoutFirma,300); } }));
 
@@ -950,6 +979,86 @@ function vFinal(){
   document.getElementById("bPdf").onclick=()=>compartirPDF(I, document.getElementById("bPdf"));
   bindSolicitudes($app);
   document.getElementById("bNew").onclick=async()=>{ I=null; await DB.del("actual"); go({name:"home"}); };
+}
+
+/* ===================== Reporte puntual ===================== */
+function nuevoReporte(persona, condo, logo){
+  return {tipo:"reporte", id:"r"+Date.now(), admin:persona.nombre, cargo:persona.cargo, condo:condo.id,
+    condoInfo:{id:condo.id, nombre:condo.nombre, logo:condo.logo, data:logo?logo.data:null, w:logo?logo.w:1, h:logo?logo.h:1},
+    fecha:hoyISO(), creado:new Date().toISOString(), titulo:"", descripcion:"", fotos:[], notas:"",
+    firma:null, cerrado:false, compartido:null};
+}
+function vRep(){
+  const cd=condoDe(R);
+  setTop(cd.nombre, ()=>go({name:"home"}));
+  $app.innerHTML=`<section class="ihead"><img src="${logoDe(cd)}" alt=""><div><p class="eyebrow">${esc(R.admin)} · ${fechaCorta(R.fecha)}</p><h2>Reporte puntual</h2></div></section>
+    <section class="block" style="padding-top:6px">
+      <label class="f" for="r-t">Título<input type="text" id="r-t" maxlength="80" value="${esc(R.titulo)}"></label>
+      <label class="f" for="r-d">Descripción breve<textarea id="r-d" maxlength="400">${esc(R.descripcion)}</textarea></label>
+    </section>
+    <section class="block"><h3>Fotos</h3>
+      ${R.fotos.map((f,i)=>`<div class="rph"><img src="${f.src}" alt="Foto ${i+1}">
+        <div class="rb"><div class="chips" role="group" aria-label="Etapa de la foto">
+          <button type="button" class="chip" data-et="${i}" data-v="Antes" aria-pressed="${f.etapa==="Antes"}">Antes</button>
+          <button type="button" class="chip" data-et="${i}" data-v="Después" aria-pressed="${f.etapa==="Después"}">Después</button></div>
+          <input type="text" data-pie="${i}" maxlength="120" placeholder="Descripción de la foto (opcional)" value="${esc(f.pie||"")}" aria-label="Descripción de la foto ${i+1}"></div>
+        <button type="button" class="rdel" data-rdel="${i}" aria-label="Quitar foto">×</button></div>`).join("")}
+      ${R.fotos.length<MAX_FOTOS_R?`<div class="photos"><label class="addph"><span style="font-size:22px;line-height:1">+</span>Foto ${R.fotos.length+1}/${MAX_FOTOS_R}<input type="file" accept="image/*" data-rph aria-label="Agregar foto"></label></div>`:""}
+    </section>
+    <section class="block"><label class="f" for="r-n">Observaciones <span class="muted" style="font-weight:400">(opcional)</span><textarea id="r-n" maxlength="500">${esc(R.notas)}</textarea></label></section>`;
+  const listo=()=>R.titulo.trim().length>0;
+  setFoot(`<span class="foot-note" id="rNota" ${listo()?"hidden":""}>Falta el título</span><button class="btn" id="bRF" type="button" ${listo()?"":"disabled"}>Revisar y firmar</button>`);
+  const upd=()=>{ document.getElementById("bRF").disabled=!listo(); document.getElementById("rNota").hidden=listo(); };
+  document.getElementById("r-t").oninput=e=>{ R.titulo=e.target.value; guardarR(); upd(); };
+  document.getElementById("r-d").oninput=e=>{ R.descripcion=e.target.value; guardarR(); };
+  document.getElementById("r-n").oninput=e=>{ R.notas=e.target.value; guardarR(); };
+  $app.querySelectorAll("[data-pie]").forEach(x=>x.oninput=()=>{ R.fotos[+x.dataset.pie].pie=x.value; guardarR(); });
+  $app.querySelectorAll("[data-et]").forEach(b=>b.onclick=()=>{
+    const f=R.fotos[+b.dataset.et]; f.etapa=f.etapa===b.dataset.v?"":b.dataset.v; guardarR();
+    $app.querySelectorAll(`[data-et="${b.dataset.et}"]`).forEach(c=>c.setAttribute("aria-pressed",String(f.etapa===c.dataset.v)));
+  });
+  $app.querySelectorAll("[data-rdel]").forEach(b=>b.onclick=()=>{ R.fotos.splice(+b.dataset.rdel,1); guardarR(); const y=scrollY; vRep(); scrollTo(0,y); });
+  const gi=$app.querySelector("[data-rph]"); if(gi) gi.onchange=async()=>{
+    const f=gi.files&&gi.files[0]; if(!f) return;
+    try{ const foto=await comprimir(f,true); R.fotos.push({...foto, etapa:"", pie:""}); guardarR(); const y=scrollY; vRep(); scrollTo(0,y); }
+    catch(e){ toast("No se pudo leer la foto. Intenta de nuevo."); }
+  };
+  document.getElementById("bRF").onclick=()=>{ if(listo()) go({name:"repfirma"}); };
+}
+function vRepFirma(){
+  const cd=condoDe(R);
+  setTop("Revisar y firmar", ()=>go({name:"rep"}));
+  $app.innerHTML=`<section class="ihead"><img src="${logoDe(cd)}" alt=""><div><p class="eyebrow">${esc(R.admin)} · ${fechaCorta(R.fecha)}</p><h2>${esc(cd.nombre)}</h2></div></section>
+    <section class="block"><h3>Reporte</h3>
+      <div style="padding-block:8px"><strong>${esc(R.titulo)}</strong>${R.descripcion?`<div class="muted" style="font-size:14px">${esc(R.descripcion)}</div>`:""}
+        <div class="muted" style="font-size:14px;margin-top:4px">${R.fotos.length} ${R.fotos.length===1?"foto":"fotos"}</div></div>
+    </section>
+    <section class="block"><h3>Firma</h3>
+      <div><strong>${esc(R.admin)}</strong><div class="muted" style="font-size:14px">${esc(cargoDe(R))}</div></div>
+      <button class="sigbox ${R.firma?"signed":""}" id="bSig" type="button">${R.firma?`<img src="${R.firma}" alt="Firma"><span style="font-size:14px">Tocar para volver a firmar</span>`:`<span style="font-size:28px">✍</span>Tocar para firmar`}</button>
+    </section>`;
+  document.getElementById("bSig").onclick=()=>{ FIR=R; abrirFirma(); };
+  setFoot(`${R.firma?"":`<span class="foot-note">Falta la firma para terminar</span>`}<button class="btn" id="bFin" type="button" ${R.firma?"":"disabled"}>Terminar reporte</button>`);
+  document.getElementById("bFin").onclick=async()=>{ await cerrarReporte(); go({name:"repfinal"}); };
+}
+async function cerrarReporte(){
+  R.fin=new Date().toISOString(); R.cerrado=true;
+  HIST=[R, ...HIST.filter(h=>h.id!==R.id)].slice(0,40);
+  await DB.set("historial", HIST); await DB.set("actualR", R);
+}
+function vRepFinal(){
+  const cd=condoDe(R);
+  const salir=async()=>{ R=null; await DB.del("actualR"); go({name:"home"}); };
+  setTop("Reporte terminado", salir);
+  $app.innerHTML=`<section class="final">
+    <div class="seal" aria-hidden="true">✓</div>
+    <div><p class="muted" style="font-size:14px">${fechaLarga(R.fecha)}</p><h2>${esc(R.titulo)}</h2></div>
+    <p class="muted">${esc(cd.nombre)} · ${esc(R.admin)}</p>
+    <div class="tip"><strong style="color:var(--ink)">Registro:</strong> toca <em>Compartir PDF</em>, elige <strong>Slack</strong> y selecciona el canal de <strong>${esc(cd.nombre)}</strong>.</div>
+  </section>`;
+  setFoot(`<button class="btn" id="bPdf" type="button">Compartir PDF</button><button class="btn ghost" id="bNew" type="button">Volver al inicio</button>`);
+  document.getElementById("bPdf").onclick=()=>compartirPDF(R, document.getElementById("bPdf"));
+  document.getElementById("bNew").onclick=salir;
 }
 
 /* ---------- Solicitudes a proveedores (una imagen por proveedor) ---------- */
@@ -1126,7 +1235,7 @@ async function enviarSolicitud(rec, g, formato, btn){
     if(enviado){
       (rec.solicitudes ||= {})[g.nombre]=new Date().toISOString();
       const h=HIST.find(x=>x.id===rec.id); if(h) h.solicitudes=rec.solicitudes;
-      await DB.set("historial",HIST); if(I && I.id===rec.id) await DB.set("actual",I);
+      await DB.set("historial",HIST); if(I && I.id===rec.id) await DB.set("actual",I); if(R && R.id===rec.id) await DB.set("actualR",R);
       const y=scrollY; if(view.name==="final"){ vFinal(); scrollTo(0,y); } else if(view.name==="hist"){ vHist(); scrollTo(0,y); }
     }
   }catch(e){ console.error(e); toast("No se pudo preparar el archivo. Intenta de nuevo."); }
@@ -1146,7 +1255,13 @@ function vHist(){
   $app.innerHTML=`<div class="hist-tools"><p class="muted" style="font-size:14px">Guardadas en este teléfono.</p>
       <span style="display:flex;gap:14px;flex-wrap:wrap;justify-content:flex-end">${enviadas?`<button class="link" id="bLimpiar" type="button">Borrar enviadas (${enviadas})</button>`:""}${lista.length>1?`<button class="link" id="bTodas" type="button" style="color:var(--urg)">Borrar todas (${lista.length})</button>`:""}</span></div>
     <div id="limpiar"></div>
-    <ul class="hist">${lista.map(h=>{ const c=conteos(h); const cd=condoDe(h);
+    <ul class="hist">${lista.map(h=>{ const cd=condoDe(h);
+      if(h.tipo==="reporte") return `<li><div class="hist-top"><img src="${logoDe(cd)}" alt=""><div><strong>${esc(cd.nombre)}</strong><span class="muted tnum" style="font-size:14px">${fechaCorta(h.fecha)} · ${esc(h.admin)}</span></div></div>
+        <div class="pills"><span class="pill prog">Reporte</span>${h.compartido?`<span class="pill prog">✓ Compartido</span>`:`<span class="pill na">Sin compartir</span>`}</div>
+        <p style="font-weight:600;margin-top:6px">${esc(h.titulo)}</p>
+        <div class="sol-btns"><button class="btn sec" type="button" data-pdf="${h.id}">Compartir PDF</button></div>
+        <div class="del-slot" style="margin-top:10px;text-align:right"><button class="link" type="button" data-borrar="${h.id}" style="color:var(--urg)">Borrar este reporte</button></div></li>`;
+      const c=conteos(h);
       return `<li><div class="hist-top"><img src="${logoDe(cd)}" alt=""><div><strong>${esc(cd.nombre)}</strong><span class="muted tnum" style="font-size:14px">${fechaCorta(h.fecha)} · ${hora(h.inicio)} – ${hora(h.fin)} · ${esc(h.admin)}</span></div></div>
         <div class="pills">${h.compartido?`<span class="pill prog">✓ Compartido</span>`:`<span class="pill na">Sin compartir</span>`}${c.urgente?`<span class="pill urg">${c.urgente} urgente</span>`:""}${c.malo?`<span class="pill bad">${c.malo} malo</span>`:""}</div>
         <div class="sol-btns"><button class="btn sec" type="button" data-pdf="${h.id}">Compartir PDF</button>
@@ -1156,10 +1271,10 @@ function vHist(){
   bindSolicitudes($app);
   $app.querySelectorAll("[data-borrar]").forEach(b=>b.onclick=()=>{
     const id=b.dataset.borrar, slot=b.parentElement;
-    slot.innerHTML=`<div class="confirm" style="text-align:left"><strong>¿Borrar esta inspección?</strong><span class="muted">Se quita de este teléfono con sus fotos. Si ya compartiste el PDF, sigue en Slack.</span>
+    slot.innerHTML=`<div class="confirm" style="text-align:left"><strong>¿Borrar este registro?</strong><span class="muted">Se quita de este teléfono con sus fotos. Si ya compartiste el PDF, sigue en Slack.</span>
       <div class="row2"><button class="btn sec" data-no type="button">Cancelar</button><button class="btn danger" data-si type="button">Borrar</button></div></div>`;
     slot.querySelector("[data-no]").onclick=()=>vHist();
-    slot.querySelector("[data-si]").onclick=async()=>{ HIST=HIST.filter(h=>h.id!==id); await DB.set("historial",HIST); vHist(); toast("Inspección borrada"); };
+    slot.querySelector("[data-si]").onclick=async()=>{ HIST=HIST.filter(h=>h.id!==id); await DB.set("historial",HIST); vHist(); toast("Borrado"); };
   });
   const bt=document.getElementById("bTodas"); if(bt) bt.onclick=()=>{
     document.getElementById("limpiar").innerHTML=`<div class="confirm" style="margin-block:8px"><strong>¿Borrar las ${lista.length} inspecciones?</strong><span class="muted">Se quitan de este teléfono con sus fotos. Revisa que ya hayas compartido lo que necesites.</span>
@@ -1317,9 +1432,79 @@ function construirPDF(rec, cd, hp){
     doc.text(`Página ${i} de ${n}`,W-M,H-8,{align:"right"}); }
   return doc;
 }
+async function fotoParaPDF(f){
+  const im=await cargarImg(f.hq||f.src); if(!im) return null;
+  const k=Math.min(1,2400/Math.max(im.naturalWidth,im.naturalHeight));
+  const c=document.createElement("canvas"); c.width=Math.round(im.naturalWidth*k); c.height=Math.round(im.naturalHeight*k);
+  c.getContext("2d").drawImage(im,0,0,c.width,c.height);
+  return {src:c.toDataURL("image/jpeg",0.9), w:c.width, h:c.height, etapa:f.etapa||"", pie:f.pie||""};
+}
+function construirReporte(rec, cd, hp, fotos){
+  const { jsPDF } = window.jspdf;
+  const doc=new jsPDF({unit:"mm",format:"a4"});
+  const W=210, M=15, CW=W-2*M, H=297; let y=M;
+  const INK=[47,47,14], MUTED=[107,107,82], OLIVE=[154,154,84], OLIVED=[111,111,51], LINE=[227,227,212], SOFT=[238,238,221];
+  const espacio=h=>{ if(y+h>H-18){ doc.addPage(); y=M; } };
+  const cargo=cargoDe(rec);
+  const titulo=(t,tam)=>{ doc.setFont("helvetica","bold"); doc.setFontSize(tam||12); doc.setTextColor(...OLIVED);
+    const ls=doc.splitTextToSize(t,CW); espacio(ls.length*6+10); doc.text(ls,M,y); y+=(ls.length-1)*6+2; doc.setDrawColor(...OLIVE); doc.setLineWidth(0.4); doc.line(M,y,W-M,y); y+=6; };
+  const parrafo=(t)=>{ doc.setFont("helvetica","normal"); doc.setFontSize(10.5); doc.setTextColor(...INK);
+    doc.splitTextToSize(t,CW).forEach(l=>{ espacio(6); doc.text(l,M,y+1); y+=5.2; }); y+=3; };
+
+  try{ if(hp) doc.addImage(hp.data,"JPEG",M,y,46,46*hp.h/hp.w); }catch(e){}
+  doc.setFont("helvetica","bold"); doc.setFontSize(16); doc.setTextColor(...INK);
+  doc.text("Reporte puntual", W-M, y+6, {align:"right"});
+  doc.setFont("helvetica","normal"); doc.setFontSize(10); doc.setTextColor(...MUTED);
+  doc.text(fechaLarga(rec.fecha), W-M, y+12, {align:"right"});
+  y+=20; doc.setDrawColor(...OLIVE); doc.setLineWidth(0.6); doc.line(M,y,W-M,y); y+=6;
+
+  const lh=22, lw=cd.data?Math.min(48, lh*cd.w/cd.h):0;
+  try{ if(cd.data) doc.addImage(cd.data,"JPEG",M,y,lw,lw*cd.h/cd.w); }catch(e){}
+  const dx=lw?M+56:M; const datos=[["Condominio",cd.nombre],["Reportó",rec.admin],["Cargo",cargo],["Fecha",fechaCorta(rec.fecha)]];
+  doc.setFontSize(10);
+  datos.forEach((d,i)=>{ const yy=y+4+i*5.6; doc.setTextColor(...MUTED); doc.setFont("helvetica","normal"); doc.text(d[0]+":",dx,yy); doc.setTextColor(...INK); doc.setFont("helvetica","bold"); doc.text(String(d[1]),dx+34,yy); });
+  y+=Math.max(lw?lw*cd.h/cd.w:0, 26)+6;
+
+  titulo(rec.titulo||"Reporte");
+  if((rec.descripcion||"").trim()) parrafo(rec.descripcion.trim());
+
+  const gap=6, colW=(CW-gap)/2, maxH=105;
+  for(let i=0;i<fotos.length;i+=2){
+    const par=fotos.slice(i,i+2);
+    const dims=par.map(f=>{ let w=colW, h=colW*f.h/f.w; if(h>maxH){ h=maxH; w=maxH*f.w/f.h; } return {w,h}; });
+    doc.setFont("helvetica","normal"); doc.setFontSize(9);
+    const caps=par.map(f=>f.pie?doc.splitTextToSize(f.pie,colW).slice(0,3):[]);
+    const etiq=par.some(f=>f.etapa)?7:0;
+    const alto=etiq+Math.max(...dims.map(d=>d.h))+(caps.some(c=>c.length)?Math.max(...caps.map(c=>c.length))*4.2+3:0)+7;
+    espacio(alto);
+    par.forEach((f,j)=>{ const x=M+j*(colW+gap), d=dims[j], ix=x+(colW-d.w)/2;
+      if(f.etapa){ doc.setFont("helvetica","bold"); doc.setFontSize(8.5); const tw=doc.getTextWidth(f.etapa)+7; doc.setFillColor(...SOFT); doc.roundedRect(x,y,tw,5.4,2.7,2.7,"F"); doc.setTextColor(...OLIVED); doc.text(f.etapa,x+tw/2,y+3.8,{align:"center"}); }
+      try{ doc.addImage(f.src,"JPEG",ix,y+etiq,d.w,d.h); }catch(e){}
+      doc.setDrawColor(...LINE); doc.setLineWidth(0.2); doc.rect(ix,y+etiq,d.w,d.h,"S");
+      if(caps[j].length){ doc.setFont("helvetica","normal"); doc.setFontSize(9); doc.setTextColor(...MUTED); doc.text(caps[j],x,y+etiq+d.h+4.4); }
+    });
+    y+=alto;
+  }
+
+  if((rec.notas||"").trim()){ y+=2; titulo("Observaciones"); parrafo(rec.notas.trim()); }
+
+  espacio(46); y+=6;
+  const sx=W/2-40;
+  try{ if(rec.firma) doc.addImage(rec.firma,"PNG",sx+5,y,70,26); }catch(e){}
+  y+=28; doc.setDrawColor(...INK); doc.setLineWidth(0.4); doc.line(sx,y,sx+80,y); y+=5;
+  doc.setFont("helvetica","bold"); doc.setFontSize(10.5); doc.setTextColor(...INK); doc.text(rec.admin,W/2,y,{align:"center"}); y+=5;
+  doc.setFont("helvetica","normal"); doc.setFontSize(9); doc.setTextColor(...MUTED);
+  doc.text(`${cargo} · ${cd.nombre}`,W/2,y,{align:"center"});
+
+  const n=doc.getNumberOfPages();
+  for(let i=1;i<=n;i++){ doc.setPage(i); doc.setFont("helvetica","normal"); doc.setFontSize(8); doc.setTextColor(...MUTED);
+    doc.text(`Hacienda Pinilla · Reporte ${cd.nombre} · ${fechaCorta(rec.fecha)} · ${rec.admin}`,M,H-8);
+    doc.text(`Página ${i} de ${n}`,W-M,H-8,{align:"right"}); }
+  return doc;
+}
 function nombreArchivo(rec){
   const limpio=s=>s.normalize("NFD").replace(/[̀-ͯ]/g,"").replace(/[^\w]+/g,"-").replace(/^-|-$/g,"");
-  return `Inspeccion_${limpio(condoDe(rec).nombre)}_${rec.fecha}.pdf`;
+  return `${rec.tipo==="reporte"?"Reporte":"Inspeccion"}_${limpio(condoDe(rec).nombre)}_${rec.fecha}.pdf`;
 }
 async function compartirPDF(rec, btn){
   if(!window.jspdf){ toast("No se pudo cargar el generador de PDF. Revisa la señal y recarga."); return; }
@@ -1328,11 +1513,18 @@ async function compartirPDF(rec, btn){
     const cd={...condoDe(rec)};
     if(!cd.data){ const l=await imgDatos(cd.logo); if(l) Object.assign(cd,l); }
     const hp=await imgDatos(HP.logo);
-    const doc=construirPDF(rec, cd, hp);
+    let doc, resumen;
+    if(rec.tipo==="reporte"){
+      const fotos=(await Promise.all((rec.fotos||[]).map(fotoParaPDF))).filter(Boolean);
+      doc=construirReporte(rec, cd, hp, fotos);
+      resumen=`Reporte ${cd.nombre} · ${fechaCorta(rec.fecha)} · ${rec.admin} · ${rec.titulo}`;
+    } else {
+      doc=construirPDF(rec, cd, hp);
+      const c=conteos(rec);
+      resumen=`Inspección ${cd.nombre} · ${fechaCorta(rec.fecha)} · ${rec.admin}`+(c.urgente||c.malo?` · ${c.urgente} urgente, ${c.malo} malo`:" · todo en buen estado");
+    }
     const nombre=nombreArchivo(rec);
     const blob=doc.output("blob");
-    const c=conteos(rec);
-    const resumen=`Inspección ${cd.nombre} · ${fechaCorta(rec.fecha)} · ${rec.admin}`+(c.urgente||c.malo?` · ${c.urgente} urgente, ${c.malo} malo`:" · todo en buen estado");
     let hecho=false, enviado=false;
     // 1) Teléfono: menú de compartir (Slack, WhatsApp, correo…)
     { const r=await compartirArchivos([new File([blob],nombre,{type:"application/pdf"})],resumen); if(r==="ok"){ hecho=true; enviado=true; } else if(r==="cancel") hecho=true; }
@@ -1341,7 +1533,7 @@ async function compartirPDF(rec, btn){
     if(enviado){
       rec.compartido=new Date().toISOString();
       const h=HIST.find(x=>x.id===rec.id); if(h) h.compartido=rec.compartido;
-      await DB.set("historial",HIST); if(I && I.id===rec.id) await DB.set("actual",I);
+      await DB.set("historial",HIST); if(I && I.id===rec.id) await DB.set("actual",I); if(R && R.id===rec.id) await DB.set("actualR",R);
       if(view.name==="hist") vHist();
     }
   }catch(e){ console.error(e); toast("No se pudo generar el PDF. Intenta de nuevo."); }
@@ -1353,7 +1545,8 @@ async function compartirPDF(rec, btn){
   CONFIG_OK = await cargarConfig();
   render();
   try{
-    const [act,hist]=await Promise.all([DB.get("actual"),DB.get("historial")]);
+    const [act,hist,actR]=await Promise.all([DB.get("actual"),DB.get("historial"),DB.get("actualR")]);
+    if(actR && actR.tipo==="reporte"){ if(actR.cerrado){ await DB.del("actualR"); } else R=actR; }
     HIST=Array.isArray(hist)?hist:[];
     if(act && act.items){ I=act; if(I.cerrado){ I=null; await DB.del("actual"); } else migrar(I); }
   }catch(e){}

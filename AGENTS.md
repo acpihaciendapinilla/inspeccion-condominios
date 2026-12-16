@@ -20,6 +20,9 @@ Si alguien pide cambiar una lista, indícale que lo haga en el Sheet (ver el man
 - Al marcar un punto como Malo o Urgente aparece **Asignar a proveedor** (solo se elige el proveedor de la lista). El botón **+ Hallazgo** de la barra superior agrega hallazgos desde cualquier pantalla de la inspección: solo un detalle, hasta 4 fotos y el proveedor (opcional, sin mensaje).
 - Al terminar: el PDF completo va al canal del condominio y, por cada proveedor con asignaciones, hay un archivo en **PNG o PDF** (mismo contenido): puntos y hallazgos salen solo con sus fotos (1, 2, 3 o 4, acomodadas en cuadrícula, una imagen por cada uno). Si es largo se reparte en varias páginas.
 
+- **Reporte puntual** (botón en la pantalla principal): para ver un punto específico sin llenar toda la inspección. Título, descripción breve, hasta 10 fotos (tomadas o de la galería, con etiqueta Antes/Después y descripción opcionales), observaciones y firma. Sale un PDF aparte con las fotos de dos en dos, solo con la fecha (sin horario).
+- Las horas de la inspección: el inicio se guarda al tocar **Comenzar inspección** y el fin al tocar **Terminar inspección**.
+
 ## Cambios de diseño o funciones
 
 - Haz solo el cambio pedido, sin reordenar ni reformatear lo demás.

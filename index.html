@@ -988,6 +988,17 @@ function nuevoReporte(persona, condo, logo){
     fecha:hoyISO(), creado:new Date().toISOString(), titulo:"", descripcion:"", fotos:[], notas:"",
     firma:null, cerrado:false, compartido:null};
 }
+const descartarHTML=()=>`<section class="block" id="descartar" style="align-items:center;padding-block:10px"><button class="link" id="bDesc" type="button" style="color:var(--urg)">Descartar reporte</button></section>`;
+function bindDescartar(){
+  const b=document.getElementById("bDesc"); if(!b) return;
+  b.onclick=()=>{
+    const box=document.getElementById("descartar");
+    box.innerHTML=`<div class="confirm" style="width:100%"><strong>¿Descartar este reporte?</strong><span class="muted">Se borra con sus fotos y no se puede deshacer.</span>
+      <div class="row2"><button class="btn sec" id="dNo" type="button">Cancelar</button><button class="btn danger" id="dSi" type="button">Descartar</button></div></div>`;
+    document.getElementById("dNo").onclick=()=>{ box.innerHTML=`<button class="link" id="bDesc" type="button" style="color:var(--urg)">Descartar reporte</button>`; bindDescartar(); };
+    document.getElementById("dSi").onclick=async()=>{ clearTimeout(tR); R=null; await DB.del("actualR"); go({name:"home"}); toast("Reporte descartado"); };
+  };
+}
 function vRep(){
   const cd=condoDe(R);
   setTop(cd.nombre, ()=>go({name:"home"}));
@@ -1005,7 +1016,8 @@ function vRep(){
         <button type="button" class="rdel" data-rdel="${i}" aria-label="Quitar foto">×</button></div>`).join("")}
       ${R.fotos.length<MAX_FOTOS_R?`<div class="photos"><label class="addph"><span style="font-size:22px;line-height:1">+</span>Foto ${R.fotos.length+1}/${MAX_FOTOS_R}<input type="file" accept="image/*" data-rph aria-label="Agregar foto"></label></div>`:""}
     </section>
-    <section class="block"><label class="f" for="r-n">Notas <span class="muted" style="font-weight:400">(opcional)</span><textarea id="r-n" maxlength="500">${esc(R.notas)}</textarea></label></section>`;
+    <section class="block"><label class="f" for="r-n">Notas <span class="muted" style="font-weight:400">(opcional)</span><textarea id="r-n" maxlength="500">${esc(R.notas)}</textarea></label></section>${descartarHTML()}`;
+  bindDescartar();
   const listo=()=>R.titulo.trim().length>0;
   setFoot(`<span class="foot-note" id="rNota" ${listo()?"hidden":""}>Falta el título</span><button class="btn" id="bRF" type="button" ${listo()?"":"disabled"}>Revisar y firmar</button>`);
   const upd=()=>{ document.getElementById("bRF").disabled=!listo(); document.getElementById("rNota").hidden=listo(); };
@@ -1036,7 +1048,8 @@ function vRepFirma(){
     <section class="block"><h3>Firma</h3>
       <div><strong>${esc(R.admin)}</strong><div class="muted" style="font-size:14px">${esc(cargoDe(R))}</div></div>
       <button class="sigbox ${R.firma?"signed":""}" id="bSig" type="button">${R.firma?`<img src="${R.firma}" alt="Firma"><span style="font-size:14px">Tocar para volver a firmar</span>`:`<span style="font-size:28px">✍</span>Tocar para firmar`}</button>
-    </section>`;
+    </section>${descartarHTML()}`;
+  bindDescartar();
   document.getElementById("bSig").onclick=()=>{ FIR=R; abrirFirma(); };
   setFoot(`${R.firma?"":`<span class="foot-note">Falta la firma para terminar</span>`}<button class="btn" id="bFin" type="button" ${R.firma?"":"disabled"}>Terminar reporte</button>`);
   document.getElementById("bFin").onclick=async()=>{ await cerrarReporte(); go({name:"repfinal"}); };

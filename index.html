@@ -1436,7 +1436,7 @@ function construirPDF(rec, cd, hp){
   y+=28; doc.setDrawColor(...INK); doc.setLineWidth(0.4); doc.line(sx,y,sx+80,y); y+=5;
   doc.setFont("helvetica","bold"); doc.setFontSize(10.5); doc.setTextColor(...INK); doc.text(rec.admin,W/2,y,{align:"center"}); y+=5;
   doc.setFont("helvetica","normal"); doc.setFontSize(9); doc.setTextColor(...MUTED);
-  doc.text(`${cargo} · ${cd.nombre}`,W/2,y,{align:"center"}); y+=12;
+  doc.text(`${cargo}`,W/2,y,{align:"center"}); y+=12;
 
   // Pie de página
   const n=doc.getNumberOfPages();
@@ -1507,7 +1507,7 @@ function construirReporte(rec, cd, hp, fotos){
   y+=28; doc.setDrawColor(...INK); doc.setLineWidth(0.4); doc.line(sx,y,sx+80,y); y+=5;
   doc.setFont("helvetica","bold"); doc.setFontSize(10.5); doc.setTextColor(...INK); doc.text(rec.admin,W/2,y,{align:"center"}); y+=5;
   doc.setFont("helvetica","normal"); doc.setFontSize(9); doc.setTextColor(...MUTED);
-  doc.text(`${cargo} · ${cd.nombre}`,W/2,y,{align:"center"});
+  doc.text(`${cargo}`,W/2,y,{align:"center"});
 
   const n=doc.getNumberOfPages();
   for(let i=1;i<=n;i++){ doc.setPage(i); doc.setFont("helvetica","normal"); doc.setFontSize(8); doc.setTextColor(...MUTED);
